@@ -300,13 +300,13 @@ The pinned CPU numbers are recorded in the benchmark output header line `# cpus 
 
 ### 13. Self-test (`tests/core_selftest.cpp`)
 
-One `assert`-based executable that prints `core_selftest: PASS`:
+One executable that prints `core_selftest: PASS`. It uses its own `CHECK` macro, not `assert`, because Release builds define `NDEBUG` and would compile `assert` out.
 
 1. Encode/decode round-trip of all fields.
 2. Each `ParseResult` rejection: wrong size, magic, version, kind, reserved, side, instrument out of range, zero quantity, non-positive price.
 3. Sequence `10, 11, 14, 13, 14` gives first, contiguous, gap, late, late; `gap_events=1`, `missing_sequences=2`, `late_or_duplicate=2`.
 4. Two runs of `EventGenerator(1, 32)` produce identical first 1000 events; seed 2 differs.
-5. Feeding the same generated stream into two `FeedProcessor`s gives equal checksums, and dropping one event changes the checksum and yields `missing_sequences=1`.
+5. Feeding the same generated stream into two `FeedProcessor`s gives equal checksums. Dropping one event gives `missing_sequences=1` and changes the checksum. The test drops the latest non-final event whose instrument/side is never updated later, so a random overwrite can't hide the change. A duplicate packet doesn't change state, and an empty payload counts as invalid.
 6. Percentiles on `{50, 10, 40, 20, 30}`: p50 = 30, p99 = 40 (nearest-rank index `(n-1)*pct/100`). Empty gives -1.
 7. Ring helpers: empty (`prod == cons`), one item, full (`used == size`), and wraparound with `prod = 2`, `cons = UINT32_MAX - 1` giving `used == 4`.
 
@@ -357,7 +357,7 @@ Each milestone ends at its acceptance check. Don't start the next until it passe
 | # | Milestone | Sections | Acceptance |
 |---|---|---|---|
 | M0 ✅ | Copy this plan to `architecture.md`; CMake skeleton (dependency checks + BPF target) + pass-all XDP program compiles. User-space targets are added in the milestone that creates their sources. | 1 | `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j` produces `build/bpf/shunt_kern.bpf.o` |
-| M1 | Protocol, generator, sequence, state, metrics, ring helpers + selftest | 2, 3, 4, 13 | `ctest --test-dir build --output-on-failure` prints `core_selftest: PASS` |
+| M1 ✅ | Protocol, generator, sequence, state, metrics, ring helpers + selftest | 2, 3, 4, 13 | `ctest --test-dir build --output-on-failure` prints `core_selftest: PASS` |
 | M2 | Replayer | 5, 10 | `build/shunt-replay --destination 127.0.0.1 --port 9000 --count 3 --seed 1 --instruments 32 --rate-pps 0 --dry-run` prints 3 identical `EVENT` lines on two invocations |
 | M3 | Namespaces | 11 | `sudo scripts/netns.sh create && sudo scripts/netns.sh status && sudo scripts/netns.sh destroy` succeeds; ping passes |
 | M4 | UDP baseline receiver | 6, 10 | Manual run in namespaces: 10000 events at 50k pps give `valid_updates=10000 missing_sequences=0` |

@@ -43,4 +43,13 @@ add_custom_command(
   VERBATIM)
 add_custom_target(shunt_kern ALL DEPENDS ${SHUNT_BPF_OBJ})
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)  # clangd reads build/compile_commands.json
 enable_testing()
+
+add_library(shunt_core STATIC src/core.cpp)
+target_include_directories(shunt_core PUBLIC ${CMAKE_SOURCE_DIR}/include)
+
+add_executable(shunt-core-selftest tests/core_selftest.cpp)
+target_link_libraries(shunt-core-selftest PRIVATE shunt_core)
+add_test(NAME core_selftest COMMAND shunt-core-selftest)
+set_tests_properties(core_selftest PROPERTIES PASS_REGULAR_EXPRESSION "core_selftest: PASS")

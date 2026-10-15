@@ -359,7 +359,7 @@ Each milestone ends at its acceptance check. Don't start the next until it passe
 | M0 ✅ | Copy this plan to `architecture.md`; CMake skeleton (dependency checks + BPF target) + pass-all XDP program compiles. User-space targets are added in the milestone that creates their sources. | 1 | `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j` produces `build/bpf/shunt_kern.bpf.o` |
 | M1 ✅ | Protocol, generator, sequence, state, metrics, ring helpers + selftest | 2, 3, 4, 13 | `ctest --test-dir build --output-on-failure` prints `core_selftest: PASS` |
 | M2 ✅ | Replayer | 5, 10 | `build/shunt-replay --destination 127.0.0.1 --port 9000 --count 3 --seed 1 --instruments 32 --rate-pps 0 --dry-run` prints 3 identical `EVENT` lines on two invocations |
-| M3 | Namespaces | 11 | `sudo scripts/netns.sh create && sudo scripts/netns.sh status && sudo scripts/netns.sh destroy` succeeds; ping passes |
+| M3 ✅ | Namespaces | 11 | `sudo scripts/netns.sh create && sudo scripts/netns.sh status && sudo scripts/netns.sh destroy` succeeds; ping passes |
 | M4 | UDP baseline receiver | 6, 10 | Manual run in namespaces: 10000 events at 50k pps give `valid_updates=10000 missing_sequences=0` |
 | M5 | XDP program + loader, pass-through only (no XSK map entry yet) | 8, 9 | `bpftool prog show` lists `shunt_xdp` attached native on `shunt-rx0`; UDP baseline still receives because redirect falls back to `XDP_PASS` with an empty XSK map |
 | M6 | AF_XDP ring engine + receiver | 7, 9 | Manual af_xdp run: 10000 events give `valid_updates=10000`, READY shows `afxdp=copy`, and the UDP-socket receiver bound to the same port during the run receives nothing |

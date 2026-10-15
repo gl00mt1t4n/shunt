@@ -184,7 +184,7 @@ shunt-replay --destination IPv4 --port PORT --count N --seed S --instruments N
 - All options are required except `--dry-run`. `--rate-pps 0` means unpaced (throughput mode). Reject zero count or instruments.
 - Unconnected UDP socket, explicit destination, `sendmmsg` in batches of 32. Linux always provides `sendmmsg`, so there is no fallback path.
 - Build each batch from `EventGenerator`. Stamp `origin_ns` **per packet** with `CLOCK_MONOTONIC_RAW` as each payload is encoded, immediately before the batch's `sendmmsg`. Packets in a batch therefore carry stamps up to one batch-encode apart. This skew is bounded by the encode time of 32 payloads and must be noted in results.
-- Pacing for a non-zero rate: compute the absolute deadline `start + batch_index * 32 * 1e9 / rate` and wait with `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)`. Never use relative sleeps.
+- Pacing for a non-zero rate: compute the absolute deadline `start + sent * 1e9 / rate` (computed as `(sent / rate) * 1e9 + (sent % rate) * 1e9 / rate` to avoid overflow) and wait with `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)`. Never use relative sleeps. Pacing and `elapsed_ns` use `CLOCK_MONOTONIC` because `clock_nanosleep` doesn't accept `CLOCK_MONOTONIC_RAW`; only `origin_ns` stamps use `CLOCK_MONOTONIC_RAW`.
 - Retry `EINTR`. If `sendmmsg` sends fewer than the batch, resend the remainder. Treat `ENOBUFS`/`EAGAIN` as a retry after resending the remainder, and treat any other errno as a runtime error (exit 4, print the sent count).
 - `--dry-run` sends nothing and prints the first 3 generated events as `EVENT seq=... inst=... price=... qty=... side=...` (determinism check).
 - On success, print exactly one line:
@@ -358,7 +358,7 @@ Each milestone ends at its acceptance check. Don't start the next until it passe
 |---|---|---|---|
 | M0 ✅ | Copy this plan to `architecture.md`; CMake skeleton (dependency checks + BPF target) + pass-all XDP program compiles. User-space targets are added in the milestone that creates their sources. | 1 | `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j` produces `build/bpf/shunt_kern.bpf.o` |
 | M1 ✅ | Protocol, generator, sequence, state, metrics, ring helpers + selftest | 2, 3, 4, 13 | `ctest --test-dir build --output-on-failure` prints `core_selftest: PASS` |
-| M2 | Replayer | 5, 10 | `build/shunt-replay --destination 127.0.0.1 --port 9000 --count 3 --seed 1 --instruments 32 --rate-pps 0 --dry-run` prints 3 identical `EVENT` lines on two invocations |
+| M2 ✅ | Replayer | 5, 10 | `build/shunt-replay --destination 127.0.0.1 --port 9000 --count 3 --seed 1 --instruments 32 --rate-pps 0 --dry-run` prints 3 identical `EVENT` lines on two invocations |
 | M3 | Namespaces | 11 | `sudo scripts/netns.sh create && sudo scripts/netns.sh status && sudo scripts/netns.sh destroy` succeeds; ping passes |
 | M4 | UDP baseline receiver | 6, 10 | Manual run in namespaces: 10000 events at 50k pps give `valid_updates=10000 missing_sequences=0` |
 | M5 | XDP program + loader, pass-through only (no XSK map entry yet) | 8, 9 | `bpftool prog show` lists `shunt_xdp` attached native on `shunt-rx0`; UDP baseline still receives because redirect falls back to `XDP_PASS` with an empty XSK map |

@@ -53,3 +53,6 @@ add_executable(shunt-core-selftest tests/core_selftest.cpp)
 target_link_libraries(shunt-core-selftest PRIVATE shunt_core)
 add_test(NAME core_selftest COMMAND shunt-core-selftest)
 set_tests_properties(core_selftest PROPERTIES PASS_REGULAR_EXPRESSION "core_selftest: PASS")
+
+add_executable(shunt-replay src/replay_main.cpp)
+target_link_libraries(shunt-replay PRIVATE shunt_core)

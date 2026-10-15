@@ -200,9 +200,10 @@ shunt-recv --mode udp --bind IPv4 --port PORT --instruments N --expected-count N
            --idle-timeout-ms N --max-runtime-ms N
 ```
 
-- `socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0)`. Set `SO_RCVBUF` to 4 MiB with `setsockopt` and print the effective value from `getsockopt` in the RESULT line (`udp_rcvbuf=`), so the baseline isn't hurt by a tiny default buffer without anyone knowing.
+- `socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0)`. Request a 4 MiB receive buffer with `SO_RCVBUFFORCE` (root bypasses `net.core.rmem_max`), falling back to `SO_RCVBUF`. Print the effective value from `getsockopt` in the RESULT line (`udp_rcvbuf=`; the kernel reports double the request, e.g. `8388608`), so nobody is misled by a tiny default buffer.
 - Plain `recvfrom` into one preallocated 2048-byte buffer. No `recvmmsg`: the baseline is the ordinary per-datagram path.
-- Wait with `poll` for readiness. Timestamp with `CLOCK_MONOTONIC_RAW` immediately after `recvfrom` returns, then call `FeedProcessor::process`.
+- Wait with `poll` for readiness, then drain with `recvfrom(..., MSG_DONTWAIT)` until `EAGAIN`, so it's still one syscall per datagram but without a `poll` per datagram. Timestamp with `CLOCK_MONOTONIC_RAW` immediately after each `recvfrom` returns, then call `FeedProcessor::process`.
+- Until M6, `--mode` accepts only `udp`; `af_xdp` is a CLI error (exit 2).
 - Print `READY receiver=udp bind=... port=...` and flush after a successful bind.
 - Stop: SIGINT/SIGTERM sets a `volatile sig_atomic_t`. After the first packet, a poll timeout of `--idle-timeout-ms` ends the run. `--max-runtime-ms` from READY is a hard cap. Both timeouts are normal completion (exit 0).
 
@@ -360,7 +361,7 @@ Each milestone ends at its acceptance check. Don't start the next until it passe
 | M1 ✅ | Protocol, generator, sequence, state, metrics, ring helpers + selftest | 2, 3, 4, 13 | `ctest --test-dir build --output-on-failure` prints `core_selftest: PASS` |
 | M2 ✅ | Replayer | 5, 10 | `build/shunt-replay --destination 127.0.0.1 --port 9000 --count 3 --seed 1 --instruments 32 --rate-pps 0 --dry-run` prints 3 identical `EVENT` lines on two invocations |
 | M3 ✅ | Namespaces | 11 | `sudo scripts/netns.sh create && sudo scripts/netns.sh status && sudo scripts/netns.sh destroy` succeeds; ping passes |
-| M4 | UDP baseline receiver | 6, 10 | Manual run in namespaces: 10000 events at 50k pps give `valid_updates=10000 missing_sequences=0` |
+| M4 ✅ | UDP baseline receiver | 6, 10 | Manual run in namespaces: 10000 events at 50k pps give `valid_updates=10000 missing_sequences=0` |
 | M5 | XDP program + loader, pass-through only (no XSK map entry yet) | 8, 9 | `bpftool prog show` lists `shunt_xdp` attached native on `shunt-rx0`; UDP baseline still receives because redirect falls back to `XDP_PASS` with an empty XSK map |
 | M6 | AF_XDP ring engine + receiver | 7, 9 | Manual af_xdp run: 10000 events give `valid_updates=10000`, READY shows `afxdp=copy`, and the UDP-socket receiver bound to the same port during the run receives nothing |
 | M7 | Smoke | 12, 14 | `sudo scripts/build1-smoke.sh` exits 0 |

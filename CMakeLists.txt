@@ -56,3 +56,6 @@ set_tests_properties(core_selftest PROPERTIES PASS_REGULAR_EXPRESSION "core_self
 
 add_executable(shunt-replay src/replay_main.cpp)
 target_link_libraries(shunt-replay PRIVATE shunt_core)
+
+add_executable(shunt-recv src/recv_main.cpp)
+target_link_libraries(shunt-recv PRIVATE shunt_core)

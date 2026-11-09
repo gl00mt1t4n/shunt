@@ -19,6 +19,7 @@ bpf/shunt_kern.bpf.c
 include/shunt/bpf_abi.h
 include/shunt/shunt.hpp
 src/core.cpp
+include/shunt/af_xdp.hpp
 src/af_xdp.cpp
 src/recv_main.cpp
 src/replay_main.cpp
@@ -262,6 +263,8 @@ The queue is always 0 (single-queue veth), so there is no queue option. Setup or
 
 Shutdown: sum `stats_map` across `libbpf_num_possible_cpus()`, then `bpf_xdp_detach(ifindex, XDP_FLAGS_DRV_MODE, nullptr)`, close the object, and destroy the socket. Every setup failure unwinds the completed steps in reverse order. No bpffs pinning.
 
+Steps 3–5 and the shutdown detach live in `class XdpProgram` (`include/shunt/af_xdp.hpp`, `src/af_xdp.cpp`). Its constructor throws `std::runtime_error` after closing the object on any failure, and its destructor detaches. `shunt_core` stays free of libbpf; only `shunt-recv` links libbpf/libelf/zlib. Native attach is confirmed by `ip -n shunt-rx link show shunt-rx0` showing `xdp` (generic would show `xdpgeneric`).
+
 ### 10. CLI, exit codes, output
 
 - One small parser function per binary in its `main` file: walk `argv` in `--key value` pairs, parse integers with `std::from_chars`, IPv4 with `inet_pton`. Reject unknown options, missing values, malformed numbers, and port 0. Exit `2` with usage on stderr.
@@ -362,7 +365,7 @@ Each milestone ends at its acceptance check. Don't start the next until it passe
 | M2 ✅ | Replayer | 5, 10 | `build/shunt-replay --destination 127.0.0.1 --port 9000 --count 3 --seed 1 --instruments 32 --rate-pps 0 --dry-run` prints 3 identical `EVENT` lines on two invocations |
 | M3 ✅ | Namespaces | 11 | `sudo scripts/netns.sh create && sudo scripts/netns.sh status && sudo scripts/netns.sh destroy` succeeds; ping passes |
 | M4 ✅ | UDP baseline receiver | 6, 10 | Manual run in namespaces: 10000 events at 50k pps give `valid_updates=10000 missing_sequences=0` |
-| M5 | XDP program + loader, pass-through only (no XSK map entry yet) | 8, 9 | `bpftool prog show` lists `shunt_xdp` attached native on `shunt-rx0`; UDP baseline still receives because redirect falls back to `XDP_PASS` with an empty XSK map |
+| M5 ✅ | XDP program + loader, pass-through only (no XSK map entry yet) | 8, 9 | `shunt_xdp` attached native on `shunt-rx0`; UDP baseline still receives because redirect falls back to `XDP_PASS` with an empty XSK map |
 | M6 | AF_XDP ring engine + receiver | 7, 9 | Manual af_xdp run: 10000 events give `valid_updates=10000`, READY shows `afxdp=copy`, and the UDP-socket receiver bound to the same port during the run receives nothing |
 | M7 | Smoke | 12, 14 | `sudo scripts/build1-smoke.sh` exits 0 |
 | M8 | Benchmark | 15 | `sudo scripts/build1-benchmark.sh` exits 0 and emits 2 × 5 × 5 = 50 data rows |

@@ -176,6 +176,44 @@ void test_latency() {
     CHECK(q.metrics().latency_invalid == 2 && q.metrics().valid_updates == 2);
 }
 
+// Ethernet + IPv4 (ihl words) + UDP header + payload, with `pad` trailing bytes.
+std::vector<std::byte> make_frame(const Buf& payload, unsigned ihl, std::size_t pad) {
+    std::vector<std::byte> f(14 + ihl * 4 + 8 + payload.size() + pad, std::byte{0});
+    f[12] = std::byte{0x08};  // EtherType IPv4
+    f[14] = static_cast<std::byte>(0x40 | ihl);
+    f[14 + 9] = std::byte{17};  // UDP
+    const std::size_t udp = 14 + ihl * 4, udp_len = 8 + payload.size();
+    f[udp + 4] = static_cast<std::byte>(udp_len >> 8);
+    f[udp + 5] = static_cast<std::byte>(udp_len & 0xff);
+    std::copy(payload.begin(), payload.end(), f.begin() + static_cast<std::ptrdiff_t>(udp + 8));
+    return f;
+}
+
+void test_frame_parse() {
+    const Buf payload = encode(sample());
+    for (unsigned ihl : {5u, 6u}) {  // with and without IP options
+        const auto f = make_frame(payload, ihl, 6);  // trailing padding must be ignored
+        const auto p = udp_payload_of_frame(f);
+        CHECK(p.size() == kWireSize && std::equal(p.begin(), p.end(), payload.begin()));
+        CHECK(decode(p) == ParseResult::ok);
+    }
+    const auto good = make_frame(payload, 5, 0);
+    CHECK(udp_payload_of_frame(std::span(good).first(good.size() - 1)).empty());  // UDP len > frame
+    CHECK(udp_payload_of_frame(std::span(good).first(41)).empty());               // truncated headers
+    auto bad = good;
+    bad[12] = std::byte{0x86};  // IPv6 EtherType
+    CHECK(udp_payload_of_frame(bad).empty());
+    bad = good;
+    bad[14 + 9] = std::byte{6};  // TCP
+    CHECK(udp_payload_of_frame(bad).empty());
+    bad = good;
+    bad[14] = std::byte{0x44};  // ihl 4 < 5
+    CHECK(udp_payload_of_frame(bad).empty());
+    bad = good;
+    bad[14 + 20 + 5] = std::byte{7};  // UDP len 7 < header
+    CHECK(udp_payload_of_frame(bad).empty());
+}
+
 void test_ring_math() {
     constexpr std::uint32_t kSize = 8;
     CHECK(ring_used(5, 5) == 0 && ring_free(5, 5, kSize) == kSize);
@@ -195,6 +233,7 @@ int main() {
     test_generator_determinism();
     test_checksum_parity_and_gap();
     test_latency();
+    test_frame_parse();
     test_ring_math();
     std::puts("core_selftest: PASS");
     return 0;

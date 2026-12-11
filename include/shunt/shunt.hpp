@@ -34,6 +34,11 @@ ParseResult decode_wire(std::span<const std::byte> payload,
 void encode_wire(const WireUpdate& update,
                  std::span<std::byte, kWireSize> out) noexcept;
 
+// UDP payload of an untagged Ethernet/IPv4/UDP frame (AF_XDP delivers whole frames).
+// Length comes from the UDP header, so trailing Ethernet padding is ignored.
+// Returns an empty span for anything malformed or non-IPv4/UDP.
+std::span<const std::byte> udp_payload_of_frame(std::span<const std::byte> frame) noexcept;
+
 // ---- Deterministic event stream (§3): same (seed, instruments) => same events ----
 
 class EventGenerator {

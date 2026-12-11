@@ -74,6 +74,23 @@ void encode_wire(const WireUpdate& u, std::span<std::byte, kWireSize> out) noexc
     store_be(p + 37, 0, 3);
 }
 
+std::span<const std::byte> udp_payload_of_frame(std::span<const std::byte> frame) noexcept {
+    constexpr std::size_t kEthLen = 14, kMinIpLen = 20, kUdpLen = 8;
+    constexpr std::uint8_t kProtoUdp = 17;
+    if (frame.size() < kEthLen + kMinIpLen + kUdpLen) return {};
+    const std::byte* p = frame.data();
+    if (load_be(p + 12, 2) != 0x0800) return {};  // EtherType IPv4
+    const auto version_ihl = std::to_integer<std::uint8_t>(p[kEthLen]);
+    const std::size_t ip_len = (version_ihl & 0x0fu) * 4u;
+    if ((version_ihl >> 4) != 4 || ip_len < kMinIpLen) return {};
+    if (std::to_integer<std::uint8_t>(p[kEthLen + 9]) != kProtoUdp) return {};
+    const std::size_t udp_off = kEthLen + ip_len;
+    if (frame.size() < udp_off + kUdpLen) return {};
+    const auto udp_len = static_cast<std::size_t>(load_be(p + udp_off + 4, 2));
+    if (udp_len < kUdpLen || udp_off + udp_len > frame.size()) return {};
+    return frame.subspan(udp_off + kUdpLen, udp_len - kUdpLen);
+}
+
 EventGenerator::EventGenerator(std::uint64_t seed, std::uint32_t instruments)
     : rng_(seed), instruments_(instruments) {
     if (instruments == 0) throw std::invalid_argument("instruments must be > 0");
